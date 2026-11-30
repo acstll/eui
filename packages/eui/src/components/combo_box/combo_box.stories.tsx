@@ -6,7 +6,7 @@
  * Side Public License, v 1.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { ReactNode, useCallback, useEffect, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { userEvent, waitFor, expect } from 'storybook/test';
 
@@ -16,11 +16,16 @@ import {
   hideStorybookControls,
 } from '../../../.storybook/utils';
 import { VRT_SELECTORS, playDecorator } from '../../../.storybook/vrt';
+import { EuiButton } from '../button';
 import { EuiCode } from '../code';
 import { EuiCopy } from '../copy';
 import { EuiFlexItem } from '../flex';
 import { EuiFormAppend, EuiFormRow, EuiRange } from '../form';
 import { EuiLink } from '../link';
+import { useResizeObserver } from '../observer/resize_observer';
+import { EuiPopover } from '../popover';
+import { EuiSpacer } from '../spacer';
+import { EuiText } from '../text';
 
 import { EuiComboBoxOptionMatcher, EuiComboBoxOptionOption } from './types';
 import { EuiComboBox, EuiComboBoxProps } from './combo_box';
@@ -503,6 +508,95 @@ export const MultiSelectCollapse: Story = {
       expect(canvas.getByTestSubject('comboBoxCollapsedBadge')).toBeVisible()
     );
   }),
+};
+
+const shortOptions = Array.from({ length: 20 }, (_, index) => ({
+  label: `${index + 1}`,
+}));
+
+const WidthReadout = ({
+  title,
+  children,
+}: {
+  title: string;
+  children: (ref: (node: HTMLElement | null) => void) => ReactNode;
+}) => {
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  const { width } = useResizeObserver(node, 'width');
+
+  return (
+    <>
+      <EuiText size="s">
+        <strong>{title}</strong>: {Math.round(width)}px
+      </EuiText>
+      <EuiSpacer size="xs" />
+      {children(setNode)}
+      <EuiSpacer size="l" />
+    </>
+  );
+};
+
+const ContentSizedContainers = (args: EuiComboBoxProps<{}>) => {
+  const [isPopoverOpen, setIsPopoverOpen] = useState(true);
+
+  return (
+    <>
+      <WidthReadout title="Fixed width (400px)">
+        {(ref) => (
+          <div ref={ref} style={{ inlineSize: 400 }}>
+            <StatefulComboBox {...args} />
+          </div>
+        )}
+      </WidthReadout>
+      <WidthReadout title="inline-block wrapper">
+        {(ref) => (
+          <div ref={ref} style={{ display: 'inline-block' }}>
+            <StatefulComboBox {...args} />
+          </div>
+        )}
+      </WidthReadout>
+      <EuiPopover
+        aria-label="Popover without a width"
+        isOpen={isPopoverOpen}
+        closePopover={() => setIsPopoverOpen(false)}
+        anchorPosition="downLeft"
+        button={
+          <EuiButton size="s" onClick={() => setIsPopoverOpen((open) => !open)}>
+            Popover without a width
+          </EuiButton>
+        }
+      >
+        <WidthReadout title="Popover panel">
+          {(ref) => (
+            <div ref={ref}>
+              <StatefulComboBox {...args} />
+            </div>
+          )}
+        </WidthReadout>
+      </EuiPopover>
+    </>
+  );
+};
+
+/**
+ * Switch `selectionDisplay` between `wrap` and `collapse`. With `wrap`, all
+ * three controls are 400px wide. With `collapse`, the controls whose container
+ * sizes to its content shrink on every resize until only "+N" is left.
+ */
+export const MultiSelectCollapseInContentSizedContainers: Story = {
+  parameters: {
+    controls: {
+      include: ['selectionDisplay', 'compressed', 'selectedOptions'],
+    },
+    vrt: { skip: true },
+  },
+  args: {
+    singleSelection: false,
+    selectionDisplay: 'collapse',
+    options: shortOptions,
+    selectedOptions: shortOptions,
+  },
+  render: (args) => <ContentSizedContainers {...args} />,
 };
 
 /**

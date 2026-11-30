@@ -10,7 +10,7 @@
 /// <reference types="cypress-real-events" />
 /// <reference types="../../../cypress/support" />
 
-import React, { FunctionComponent, useState } from 'react';
+import React, { FunctionComponent, ReactNode, useState } from 'react';
 
 import { EuiFlyout, EuiPopover, EuiButton, EuiButtonIcon } from '../index';
 
@@ -775,6 +775,83 @@ describe('EuiComboBox', () => {
       cy.realPress('Escape');
       cy.get('[data-test-subj="comboBoxCollapsedPopover"]').should('not.exist');
       cy.get('[data-test-subj="comboBoxCollapsedBadge"]').should('have.focus');
+    });
+
+    describe('in containers that size to their content', () => {
+      // Pills this short are narrower than the minimum width of a truncated
+      // pill, so any lost pixel hides another pill instead of truncating it
+      const shortOptions = Array.from({ length: 20 }, (_, index) => ({
+        label: `${index + 1}`,
+      }));
+
+      const containers = [
+        {
+          name: 'an inline-block wrapper',
+          render: (children: ReactNode) => (
+            <div style={{ display: 'inline-block' }}>{children}</div>
+          ),
+        },
+        {
+          name: 'a popover panel without a width',
+          render: (children: ReactNode) => (
+            <EuiPopover
+              isOpen
+              button={<button type="button">Open</button>}
+              closePopover={() => {}}
+            >
+              {children}
+            </EuiPopover>
+          ),
+        },
+      ];
+
+      // The control resizes over several ResizeObserver frames. Retrying
+      // assertions would pass on the first, still correct, frame.
+      const waitForFrames = (count: number) =>
+        cy.window().then(
+          (win) =>
+            new Cypress.Promise<void>((resolve) => {
+              const tick = (remaining: number) =>
+                remaining
+                  ? win.requestAnimationFrame(() => tick(remaining - 1))
+                  : resolve();
+              tick(count);
+            })
+        );
+
+      containers.forEach(({ name, render }) => {
+        it(`is as wide as with selectionDisplay="wrap" in ${name}`, () => {
+          const mountIn = (selectionDisplay: 'wrap' | 'collapse') =>
+            cy.mount(
+              render(
+                <EuiComboBox
+                  aria-label="Combo box with short selections"
+                  data-test-subj="contentSizedComboBox"
+                  options={shortOptions}
+                  selectedOptions={shortOptions}
+                  selectionDisplay={selectionDisplay}
+                />
+              )
+            );
+
+          mountIn('wrap');
+          cy.get('[data-test-subj="contentSizedComboBox"]').then(($wrap) => {
+            const wrapWidth = $wrap[0].getBoundingClientRect().width;
+
+            mountIn('collapse');
+            waitForFrames(30);
+
+            cy.get('[data-test-subj="contentSizedComboBox"]').should(
+              ($collapse) => {
+                expect(
+                  $collapse[0].getBoundingClientRect().width
+                ).to.be.closeTo(wrapWidth, 1);
+              }
+            );
+            cy.get(visiblePills).should('have.length.greaterThan', 0);
+          });
+        });
+      });
     });
   });
 
